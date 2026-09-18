@@ -12,6 +12,7 @@ class MainScaffold extends StatefulWidget {
 
 class _MainScaffoldState extends State<MainScaffold> {
   int _tabIndex = 0;
+  int _calendarTick = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -19,11 +20,14 @@ class _MainScaffoldState extends State<MainScaffold> {
       backgroundColor: AppTheme.background,
       body: IndexedStack(
         index: _tabIndex,
-        children: const [HomeScreen(), CalendarScreen()],
+        children: [const HomeScreen(), CalendarScreen(refreshTick: _calendarTick)],
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _tabIndex,
-        onTap: (i) => setState(() => _tabIndex = i),
+        onTap: (i) => setState(() {
+          if (i == 1) _calendarTick++;
+          _tabIndex = i;
+        }),
         backgroundColor: AppTheme.background,
         selectedItemColor: AppTheme.textPrimary,
         unselectedItemColor: AppTheme.textSecondary,

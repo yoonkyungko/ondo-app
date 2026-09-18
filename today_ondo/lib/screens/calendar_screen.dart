@@ -7,7 +7,8 @@ import '../theme/app_theme.dart';
 import 'detail_screen.dart';
 
 class CalendarScreen extends StatefulWidget {
-  const CalendarScreen({super.key});
+  final int refreshTick;
+  const CalendarScreen({super.key, this.refreshTick = 0});
 
   @override
   State<CalendarScreen> createState() => _CalendarScreenState();
@@ -22,6 +23,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void initState() {
     super.initState();
     _loadMonth(_focusedDay);
+  }
+
+  @override
+  void didUpdateWidget(CalendarScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshTick != oldWidget.refreshTick) _loadMonth(_focusedDay);
   }
 
   void _loadMonth(DateTime day) {

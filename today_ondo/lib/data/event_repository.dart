@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../models/event_log.dart';
 
@@ -15,6 +16,13 @@ class EventRepository {
       timestamp: DateTime.now(),
       osVersion: osVersion,
     ));
+    await _fa(eventName);
+  }
+
+  Future<void> _fa(String name, [Map<String, Object>? params]) async {
+    try {
+      await FirebaseAnalytics.instance.logEvent(name: name, parameters: params);
+    } catch (_) {} // Firebase 미설정 시 무시
   }
 
   Future<void> logFirstOpen() async {

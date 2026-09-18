@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -20,6 +21,7 @@ void main() async {
     Hive.openBox<DailyRecord>('records'),
     Hive.openBox<EventLog>('events'),
     Hive.openBox('prefs'),
+    Firebase.initializeApp().catchError((_) {}), // config 파일 없으면 무시
   ]);
 
   LicenseRegistry.addLicense(() async* {

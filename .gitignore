@@ -1,0 +1,8 @@
+.DS_Store
+.claude/
+
+# Flutter
+today_ondo/.dart_tool/
+today_ondo/build/
+today_ondo/.flutter-plugins
+today_ondo/.flutter-plugins-dependencies

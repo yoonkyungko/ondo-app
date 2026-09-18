@@ -7,7 +7,6 @@ import '../models/daily_record.dart';
 import '../theme/app_theme.dart';
 import '../widgets/emotion_chip.dart';
 import '../widgets/emotion_level_button.dart';
-import '../widgets/save_button.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -42,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _selectedDetails.addAll(record.detailEmotions);
       _textController.text = record.note ?? '';
       _hasExistingRecord = true;
+      _isSaved = true;
     });
   }
 
@@ -60,23 +60,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _onDetailToggled(String emotion) {
     setState(() {
-      if (_selectedDetails.contains(emotion)) {
-        _selectedDetails.remove(emotion);
-      } else {
-        _selectedDetails.add(emotion);
-      }
+      if (!_selectedDetails.remove(emotion)) _selectedDetails.add(emotion);
     });
   }
 
   Future<void> _onSave() async {
     if (_selectedLevel == null) return;
 
-    final existing = _recordRepo.getByDate(_today);
+    final note = _textController.text.trim();
     final record = DailyRecord(
       energyLevel: _selectedLevel!,
       detailEmotions: _selectedDetails.toList(),
-      note: _textController.text.trim().isEmpty ? null : _textController.text.trim(),
-      createdAt: existing?.createdAt ?? DateTime.now(),
+      note: note.isEmpty ? null : note,
+      createdAt: _recordRepo.getByDate(_today)?.createdAt ?? DateTime.now(),
     );
 
     await _recordRepo.save(_today, record);
@@ -88,8 +84,78 @@ class _HomeScreenState extends State<HomeScreen> {
       _isSaved = true;
       _hasExistingRecord = true;
     });
-    await Future.delayed(const Duration(seconds: 1));
-    if (mounted) setState(() => _isSaved = false);
+  }
+
+  Widget _buildCompletedCard() {
+    final level = EmotionData.levels.firstWhere((e) => e.level == _selectedLevel!);
+    final note = _textController.text.trim();
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 16),
+          const Divider(color: AppTheme.divider),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              color: level.color.withValues(alpha: 0.12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(EmotionData.emoji(_selectedLevel!), style: const TextStyle(fontSize: 24)),
+                    const SizedBox(width: 8),
+                    Text(level.label, style: AppTheme.emotionLabel),
+                  ],
+                ),
+                if (_selectedDetails.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _selectedDetails
+                        .map((e) => EmotionChip(
+                              label: e,
+                              isSelected: true,
+                              color: level.color,
+                              onTap: () {},
+                            ))
+                        .toList(),
+                  ),
+                ],
+                if (note.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(note, style: AppTheme.bodyText),
+                ],
+              ],
+            ),
+          ),
+          const Spacer(),
+          Center(
+            child: GestureDetector(
+              onTap: () => setState(() => _isSaved = false),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  '수정하기',
+                  style: AppTheme.caption.copyWith(
+                    color: AppTheme.textSecondary,
+                    decoration: TextDecoration.underline,
+                    decorationColor: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
   }
 
   @override
@@ -135,72 +201,91 @@ class _HomeScreenState extends State<HomeScreen> {
                     level: level,
                     isSelected: isSelected,
                     isDimmed: _selectedLevel != null && !isSelected,
-                    onTap: () => _onLevelSelected(level.level),
+                    onTap: _isSaved ? null : () => _onLevelSelected(level.level),
                   );
                 }).toList(),
               ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 150),
-                curve: Curves.easeOut,
-                child: _selectedLevel == null
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '조금 더 정확하게 표현해볼까요?',
-                              style: AppTheme.caption.copyWith(color: AppTheme.textSecondary),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: (EmotionData.detailEmotions[_selectedLevel] ?? [])
-                                  .map((emotion) => EmotionChip(
-                                        label: emotion,
-                                        isSelected: _selectedDetails.contains(emotion),
-                                        color: EmotionData.levelColor(_selectedLevel!),
-                                        onTap: () => _onDetailToggled(emotion),
-                                      ))
-                                  .toList(),
-                            ),
-                          ],
+              if (_isSaved && _selectedLevel != null)
+                _buildCompletedCard()
+              else ...[
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 150),
+                  curve: Curves.easeOut,
+                  child: _selectedLevel == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '조금 더 정확하게 표현해볼까요?',
+                                style: AppTheme.caption.copyWith(color: AppTheme.textSecondary),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: (EmotionData.detailEmotions[_selectedLevel] ?? [])
+                                    .map((emotion) => EmotionChip(
+                                          label: emotion,
+                                          isSelected: _selectedDetails.contains(emotion),
+                                          color: EmotionData.levelColor(_selectedLevel!),
+                                          onTap: () => _onDetailToggled(emotion),
+                                        ))
+                                    .toList(),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-              ),
-              const SizedBox(height: 16),
-              const Divider(color: AppTheme.divider),
-              const SizedBox(height: 12),
-              Expanded(
-                child: TextField(
-                  controller: _textController,
-                  maxLines: null,
-                  expands: true,
-                  textAlignVertical: TextAlignVertical.top,
-                  style: AppTheme.bodyText,
-                  decoration: InputDecoration(
-                    hintText: '오늘 어떤 하루였어? (선택사항)',
-                    hintStyle: AppTheme.caption.copyWith(color: AppTheme.textSecondary),
-                    border: InputBorder.none,
-                    filled: true,
-                    fillColor: AppTheme.surface,
-                    contentPadding: const EdgeInsets.all(12),
+                ),
+                const SizedBox(height: 16),
+                const Divider(color: AppTheme.divider),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _textController,
+                    maxLines: null,
+                    expands: true,
+                    textAlignVertical: TextAlignVertical.top,
+                    style: AppTheme.bodyText,
+                    decoration: InputDecoration(
+                      hintText: '오늘 어떤 하루였어? (선택사항)',
+                      hintStyle: AppTheme.caption.copyWith(color: AppTheme.textSecondary),
+                      border: InputBorder.none,
+                      filled: true,
+                      fillColor: AppTheme.surface,
+                      contentPadding: const EdgeInsets.all(12),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              SaveButton(
-                isEnabled: _selectedLevel != null,
-                isSaved: _isSaved,
-                isExisting: _hasExistingRecord,
-                color: _selectedLevel != null
-                    ? EmotionData.levelColor(_selectedLevel!)
-                    : AppTheme.divider,
-                onTap: _onSave,
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
+                GestureDetector(
+                  onTap: _selectedLevel != null ? _onSave : null,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: double.infinity,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      color: _selectedLevel != null
+                          ? EmotionData.levelColor(_selectedLevel!)
+                          : AppTheme.divider,
+                    ),
+                    child: Center(
+                      child: Text(
+                        _hasExistingRecord ? '수정하기' : '저장하기',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
             ],
           ),
         ),

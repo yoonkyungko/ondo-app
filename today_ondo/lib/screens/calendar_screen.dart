@@ -30,8 +30,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     });
   }
 
-  int get _recordCount => _monthRecords.length;
-
   EmotionLevel? get _topEmotion {
     if (_monthRecords.isEmpty) return null;
     final counts = <int, int>{};
@@ -67,11 +65,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               defaultTextStyle: AppTheme.calendarDay,
               weekendTextStyle: AppTheme.calendarDay,
               outsideTextStyle: AppTheme.calendarDay.copyWith(color: AppTheme.textSecondary),
-              todayDecoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: AppTheme.textPrimary, width: 1.5),
-                color: Colors.transparent,
-              ),
+              todayDecoration: const BoxDecoration(),
               todayTextStyle: AppTheme.calendarDay,
               selectedDecoration: const BoxDecoration(),
               selectedTextStyle: AppTheme.calendarDay,
@@ -92,6 +86,21 @@ class _CalendarScreenState extends State<CalendarScreen> {
               _loadMonth(focusedDay);
             },
             calendarBuilders: CalendarBuilders(
+              todayBuilder: (context, day, focusedDay) {
+                return Center(
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppTheme.textPrimary, width: 1.5),
+                    ),
+                    child: Center(
+                      child: Text('${day.day}', style: AppTheme.calendarDay),
+                    ),
+                  ),
+                );
+              },
               markerBuilder: (context, day, events) {
                 final record = _monthRecords[RecordRepository.dateKey(day)];
                 if (record == null) return null;
@@ -115,7 +124,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             child: Row(
               children: [
                 Text(
-                  '이번 달 기록: $_recordCount일',
+                  '이번 달 기록: ${_monthRecords.length}일',
                   style: AppTheme.caption.copyWith(color: AppTheme.textSecondary),
                 ),
                 if (top != null) ...[

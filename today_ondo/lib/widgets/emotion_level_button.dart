@@ -6,7 +6,7 @@ class EmotionLevelButton extends StatelessWidget {
   final EmotionLevel level;
   final bool isSelected;
   final bool isDimmed;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const EmotionLevelButton({
     super.key,

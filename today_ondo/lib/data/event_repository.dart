@@ -11,11 +11,6 @@ class EventRepository {
   Box get _prefs => Hive.box(_prefsBoxName);
 
   Future<void> _log(String eventName, {String? osVersion}) async {
-    await _box.add(EventLog(
-      eventName: eventName,
-      timestamp: DateTime.now(),
-      osVersion: osVersion,
-    ));
     await _fa(eventName);
   }
 

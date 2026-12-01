@@ -1,9 +1,15 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
+import 'data/app_locale.dart';
 import 'data/event_repository.dart';
+import 'data/iap_service.dart';
+import 'data/notification_service.dart';
+import 'data/theme_service.dart';
 import 'models/daily_record.dart';
 import 'models/event_log.dart';
 import 'screens/main_scaffold.dart';
@@ -21,8 +27,25 @@ void main() async {
     Hive.openBox<DailyRecord>('records'),
     Hive.openBox<EventLog>('events'),
     Hive.openBox('prefs'),
-    Firebase.initializeApp().catchError((_) {}), // config 파일 없으면 무시
   ]);
+
+  initLocale();
+  initTheme();
+
+  await Future.wait([
+    initializeDateFormatting('ko_KR'),
+    initializeDateFormatting('en_US'),
+  ]);
+
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {}
+
+  await Future.wait([
+    MobileAds.instance.initialize(),
+    NotificationService.init(),
+  ]);
+  IAPService.instance.init();
 
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(
@@ -44,10 +67,18 @@ class OndoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onboardingDone = Hive.box('prefs').get('onboarding_done') == true;
-    return MaterialApp(
-      title: '오늘의 온도',
-      theme: AppTheme.theme,
-      home: onboardingDone ? const MainScaffold() : const OnboardingScreen(),
+    return ValueListenableBuilder<AppThemeId>(
+      valueListenable: themeNotifier,
+      builder: (context, themeId, _) => ValueListenableBuilder<Locale>(
+        valueListenable: localeNotifier,
+        builder: (context, locale, _) => MaterialApp(
+          title: '오늘의 온도',
+          debugShowCheckedModeBanner: false,
+          locale: locale,
+          theme: AppTheme.themeDataFor(themeId),
+          home: onboardingDone ? MainScaffold() : const OnboardingScreen(),
+        ),
+      ),
     );
   }
 }

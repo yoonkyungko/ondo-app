@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/app_locale.dart';
 import '../data/emotion_data.dart';
 import '../theme/app_theme.dart';
 
@@ -43,7 +44,7 @@ class EmotionLevelButton extends StatelessWidget {
                 style: const TextStyle(fontSize: 18),
               ),
               Text(
-                level.label,
+                S.emotionLabel(level.level),
                 style: AppTheme.caption.copyWith(
                   fontSize: 10,
                   color: isSelected ? level.color : AppTheme.textSecondary,

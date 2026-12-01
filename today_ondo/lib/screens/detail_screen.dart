@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/app_locale.dart';
 import '../data/emotion_data.dart';
 import '../models/daily_record.dart';
 import '../theme/app_theme.dart';
@@ -13,7 +14,7 @@ class DetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final levelColor = EmotionData.levelColor(record.energyLevel);
-    final levelLabel = EmotionData.levelLabel(record.energyLevel);
+    final levelLabel = S.emotionLabel(record.energyLevel);
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -21,10 +22,10 @@ class DetailScreen extends StatelessWidget {
         backgroundColor: AppTheme.background,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppTheme.textPrimary, size: 18),
+          icon: Icon(Icons.arrow_back_ios, color: AppTheme.textPrimary, size: 18),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(EmotionData.formatDate(date), style: AppTheme.emotionLabel),
+        title: Text(S.formatDate(date), style: AppTheme.emotionLabel),
         centerTitle: false,
       ),
       body: SingleChildScrollView(
@@ -32,7 +33,7 @@ class DetailScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Divider(color: AppTheme.divider),
+            Divider(color: AppTheme.divider),
             const SizedBox(height: 24),
             Container(
               width: double.infinity,
@@ -71,7 +72,7 @@ class DetailScreen extends StatelessWidget {
             ),
             if (record.note != null && record.note!.isNotEmpty) ...[
               const SizedBox(height: 24),
-              const Divider(color: AppTheme.divider),
+              Divider(color: AppTheme.divider),
               const SizedBox(height: 16),
               SelectableText(record.note!, style: AppTheme.bodyText),
             ],

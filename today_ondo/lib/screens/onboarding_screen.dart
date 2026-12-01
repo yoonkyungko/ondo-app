@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import '../data/app_locale.dart';
 import '../data/emotion_data.dart';
+import '../data/notification_service.dart';
 import '../theme/app_theme.dart';
 import 'main_scaffold.dart';
 
@@ -28,12 +30,46 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         curve: Curves.easeInOut,
       );
     } else {
-      await Hive.box('prefs').put('onboarding_done', true);
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const MainScaffold()),
-      );
+      await _requestNotificationThenProceed();
     }
+  }
+
+  Future<void> _requestNotificationThenProceed() async {
+    final allow = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(S.notifPermTitle,
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+        content: Text(S.notifPermBody,
+            style: TextStyle(fontSize: 14, color: AppTheme.textSecondary, height: 1.6)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(S.notifSkip,
+                style: const TextStyle(color: Color(0xFF94A3B8))),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(S.notifAllow,
+                style: TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
+
+    if (allow == true) {
+      final granted = await NotificationService.requestPermission();
+      if (granted) await NotificationService.enable(21, 0);
+    }
+
+    await Hive.box('prefs').put('onboarding_done', true);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const MainScaffold()),
+    );
   }
 
   @override
@@ -169,7 +205,7 @@ class _Page2 extends StatelessWidget {
               children: [
                 _InfoRow('📱', '기록은 이 기기에 저장돼요. 앱 삭제 시 기록도 함께 사라져요.'),
                 SizedBox(height: 12),
-                _InfoRow('📤', '기록 내보내기는 나중에 가능해요. (v1.1 업데이트 예정)'),
+                _InfoRow('📤', '마이 탭에서 기록을 내보내고 가져올 수 있어요.'),
                 SizedBox(height: 12),
                 _InfoRow('✏️', '감정과 텍스트, 당일 수정 가능해요.'),
               ],

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../data/ad_service.dart';
+import '../data/app_locale.dart';
 import '../data/emotion_data.dart';
 import '../data/event_repository.dart';
 import '../data/record_repository.dart';
@@ -9,27 +11,56 @@ import '../widgets/emotion_chip.dart';
 import '../widgets/emotion_level_button.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final int refreshTick;
+  const HomeScreen({super.key, this.refreshTick = 0});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _recordRepo = RecordRepository();
   final _eventRepo = EventRepository();
   final _textController = TextEditingController();
 
-  late final DateTime _today;
+  DateTime _today = DateTime.now();
   int? _selectedLevel;
   final Set<String> _selectedDetails = {};
   bool _isSaved = false;
   bool _hasExistingRecord = false;
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
-    _today = DateTime.now();
+    WidgetsBinding.instance.addObserver(this);
+    localeNotifier.addListener(_onLocaleChanged);
+    _loadTodayRecord();
+  }
+
+  void _onLocaleChanged() {
+    setState(() => _selectedDetails.clear());
+  }
+
+  @override
+  void didUpdateWidget(HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshTick != oldWidget.refreshTick) _loadTodayRecord();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final now = DateTime.now();
+    if (now.year == _today.year && now.month == _today.month && now.day == _today.day) return;
+    setState(() {
+      _today = now;
+      _selectedLevel = null;
+      _selectedDetails.clear();
+      _textController.clear();
+      _isSaved = false;
+      _hasExistingRecord = false;
+    });
     _loadTodayRecord();
   }
 
@@ -47,6 +78,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    localeNotifier.removeListener(_onLocaleChanged);
     _textController.dispose();
     super.dispose();
   }
@@ -65,7 +98,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _onSave() async {
-    if (_selectedLevel == null) return;
+    if (_selectedLevel == null || _isSaving) return;
+    _isSaving = true;
 
     final note = _textController.text.trim();
     final record = DailyRecord(
@@ -80,9 +114,8 @@ class _HomeScreenState extends State<HomeScreen> {
     await _eventRepo.logFirstRecordSaved();
 
     HapticFeedback.lightImpact();
-    setState(() {
-      _isSaved = true;
-      _hasExistingRecord = true;
+    AdService.showInterstitial(onDismissed: () {
+      if (mounted) setState(() { _isSaved = true; _hasExistingRecord = true; _isSaving = false; });
     });
   }
 
@@ -94,7 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 16),
-          const Divider(color: AppTheme.divider),
+          Divider(color: AppTheme.divider),
           const SizedBox(height: 16),
           Container(
             width: double.infinity,
@@ -110,7 +143,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Text(EmotionData.emoji(_selectedLevel!), style: const TextStyle(fontSize: 24)),
                     const SizedBox(width: 8),
-                    Text(level.label, style: AppTheme.emotionLabel),
+                    Text(S.emotionLabel(level.level), style: AppTheme.emotionLabel),
                   ],
                 ),
                 if (_selectedDetails.isNotEmpty) ...[
@@ -140,9 +173,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: GestureDetector(
               onTap: () => setState(() => _isSaved = false),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
+                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 32),
                 child: Text(
-                  '수정하기',
+                  S.editBtn,
                   style: AppTheme.caption.copyWith(
                     color: AppTheme.textSecondary,
                     decoration: TextDecoration.underline,
@@ -172,24 +205,14 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(EmotionData.formatDate(_today), style: AppTheme.displayDate),
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    icon: const Icon(Icons.info_outline, color: AppTheme.textSecondary, size: 20),
-                    onPressed: () => showLicensePage(
-                      context: context,
-                      applicationName: '오늘의 온도',
-                      applicationVersion: '1.0.0',
-                    ),
-                  ),
+                  Text(S.formatDate(_today), style: AppTheme.displayDate),
                 ],
               ),
               const SizedBox(height: 8),
-              const Divider(color: AppTheme.divider),
+              Divider(color: AppTheme.divider),
               const SizedBox(height: 20),
               Text(
-                '지금 이 순간 내 감정은',
+                S.feelingNow,
                 style: AppTheme.caption.copyWith(color: AppTheme.textSecondary),
               ),
               const SizedBox(height: 16),
@@ -219,14 +242,14 @@ class _HomeScreenState extends State<HomeScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '조금 더 정확하게 표현해볼까요?',
+                                S.moreDetail,
                                 style: AppTheme.caption.copyWith(color: AppTheme.textSecondary),
                               ),
                               const SizedBox(height: 8),
                               Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
-                                children: (EmotionData.detailEmotions[_selectedLevel] ?? [])
+                                children: S.detailEmotions(_selectedLevel!)
                                     .map((emotion) => EmotionChip(
                                           label: emotion,
                                           isSelected: _selectedDetails.contains(emotion),
@@ -240,7 +263,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                 ),
                 const SizedBox(height: 16),
-                const Divider(color: AppTheme.divider),
+                Divider(color: AppTheme.divider),
                 const SizedBox(height: 12),
                 Expanded(
                   child: TextField(
@@ -250,7 +273,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     textAlignVertical: TextAlignVertical.top,
                     style: AppTheme.bodyText,
                     decoration: InputDecoration(
-                      hintText: '오늘 어떤 하루였어? (선택사항)',
+                      hintText: S.diaryHint,
                       hintStyle: AppTheme.caption.copyWith(color: AppTheme.textSecondary),
                       border: InputBorder.none,
                       filled: true,
@@ -274,7 +297,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     child: Center(
                       child: Text(
-                        _hasExistingRecord ? '수정하기' : '저장하기',
+                        _hasExistingRecord ? S.editBtn : S.save,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
+import '../data/app_locale.dart';
 import '../data/emotion_data.dart';
 import '../data/record_repository.dart';
 import '../models/daily_record.dart';
@@ -22,7 +23,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
   @override
   void initState() {
     super.initState();
+    localeNotifier.addListener(_onLocaleChanged);
     _loadMonth(_focusedDay);
+  }
+
+  void _onLocaleChanged() => setState(() {});
+
+  @override
+  void dispose() {
+    localeNotifier.removeListener(_onLocaleChanged);
+    super.dispose();
   }
 
   @override
@@ -50,21 +60,23 @@ class _CalendarScreenState extends State<CalendarScreen> {
   @override
   Widget build(BuildContext context) {
     final top = _topEmotion;
+    final locale = S.isEn ? 'en_US' : 'ko_KR';
     return SafeArea(
       child: Column(
         children: [
           TableCalendar(
+            locale: locale,
             firstDay: DateTime(2024, 1, 1),
-            lastDay: DateTime(2027, 12, 31),
+            lastDay: DateTime(DateTime.now().year + 5, 12, 31),
             focusedDay: _focusedDay,
-            headerStyle: const HeaderStyle(
+            headerStyle: HeaderStyle(
               formatButtonVisible: false,
               titleCentered: true,
               titleTextStyle: AppTheme.emotionLabel,
               leftChevronIcon: Icon(Icons.chevron_left, color: AppTheme.textSecondary),
               rightChevronIcon: Icon(Icons.chevron_right, color: AppTheme.textSecondary),
             ),
-            daysOfWeekStyle: const DaysOfWeekStyle(
+            daysOfWeekStyle: DaysOfWeekStyle(
               weekdayStyle: AppTheme.calendarDay,
               weekendStyle: AppTheme.calendarDay,
             ),
@@ -79,7 +91,23 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ),
             onDaySelected: (selectedDay, focusedDay) {
               final record = _repository.getByDate(selectedDay);
-              if (record == null) return;
+              if (record == null) {
+                final today = DateTime.now();
+                final isToday = selectedDay.year == today.year &&
+                    selectedDay.month == today.month &&
+                    selectedDay.day == today.day;
+                final isFuture = selectedDay.isAfter(today);
+                final msg = isToday ? S.noToday : isFuture ? S.noFuture : S.noPast;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(msg),
+                    duration: const Duration(seconds: 1),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+                setState(() => _focusedDay = focusedDay);
+                return;
+              }
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -125,13 +153,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
               },
             ),
           ),
-          const Divider(color: AppTheme.divider),
+          Divider(color: AppTheme.divider),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Row(
               children: [
                 Text(
-                  '이번 달 기록: ${_monthRecords.length}일',
+                  S.monthRecords(_monthRecords.length),
                   style: AppTheme.caption.copyWith(color: AppTheme.textSecondary),
                 ),
                 if (top != null) ...[
@@ -143,7 +171,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    top.label,
+                    S.emotionLabel(top.level),
                     style: AppTheme.caption.copyWith(color: AppTheme.textSecondary),
                   ),
                 ],

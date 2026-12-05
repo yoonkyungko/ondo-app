@@ -48,5 +48,13 @@ app.*.map.json
 /android/upload-keystore.jks
 /android/key.properties
 
+# Firebase — never commit
+ios/Runner/GoogleService-Info.plist
+android/app/google-services.json
+
+# Build secrets — never commit
+.env
+secrets.sh
+
 # Widget Preview related
 .widget_preview/

@@ -9,12 +9,13 @@ import 'plus_service.dart';
 import 'theme_service.dart';
 
 class IAPService {
-  static const productId         = 'com.ondoapp.ondoApp.removeAds';
-  static const themeProductId   = 'com.ondoapp.ondoApp.premiumThemes';
-  static const plusProductId = 'com.ondoapp.ondoApp.plus.monthly';
+  static const productId            = 'com.ondoapp.ondoApp.removeAds';
+  static const themeProductId       = 'com.ondoapp.ondoApp.premiumThemes';
+  static const plusProductId        = 'com.ondoapp.ondoApp.plus.monthly';
+  static const plusYearlyProductId  = 'com.ondoapp.ondoApp.plus.yearly';
 
-  static const _webhookUrl    = 'https://script.google.com/macros/s/AKfycbxNox_t72L52qz1Nl9krjNN9fwAZLg-kf9IBL3XG_4LZgD9JRCD-oIHkLoi7rplDRgA9Q/exec';
-  static const _webhookSecret = 'ondo_iap_k9x2mw7q';
+  static const _webhookUrl    = String.fromEnvironment('WEBHOOK_URL');
+  static const _webhookSecret = String.fromEnvironment('WEBHOOK_SECRET');
 
   IAPService._();
   static final instance = IAPService._();
@@ -24,7 +25,9 @@ class IAPService {
   VoidCallback? onThemePurchased;
   VoidCallback? onPlusPurchased;
   VoidCallback? onRestoreEmpty;
+  VoidCallback? onRestoreSuccess;
   bool _restoredThisSession = false;
+  bool _restoredSuccessNotified = false;
 
   void init() {
     _sub = InAppPurchase.instance.purchaseStream.listen(
@@ -42,7 +45,9 @@ class IAPService {
       } else if (p.productID == themeProductId) {
         await _handleThemePurchase(p);
       } else if (p.productID == plusProductId) {
-        await _handlePlusPurchase(p);
+        await _handlePlusPurchase(p, yearly: false);
+      } else if (p.productID == plusYearlyProductId) {
+        await _handlePlusPurchase(p, yearly: true);
       } else {
         if (p.status != PurchaseStatus.pending) {
           await InAppPurchase.instance.completePurchase(p);
@@ -64,6 +69,7 @@ class IAPService {
         _restoredThisSession = true;
         await AdService.setAdFree();
         onPurchased?.call();
+        _notifyRestoreSuccess();
         await _log('purchase_restored');
         await _notify(productId: productId, event: 'restored');
       case PurchaseStatus.error:
@@ -88,6 +94,7 @@ class IAPService {
         _restoredThisSession = true;
         await setThemeUnlocked();
         onThemePurchased?.call();
+        if (p.status == PurchaseStatus.restored) _notifyRestoreSuccess();
         await _log('theme_purchase_${p.status.name}');
         await _notify(productId: themeProductId, event: p.status.name);
       case PurchaseStatus.error:
@@ -102,15 +109,16 @@ class IAPService {
     }
   }
 
-  Future<void> _handlePlusPurchase(PurchaseDetails p) async {
+  Future<void> _handlePlusPurchase(PurchaseDetails p, {required bool yearly}) async {
     switch (p.status) {
       case PurchaseStatus.pending:
         break;
       case PurchaseStatus.purchased:
       case PurchaseStatus.restored:
         _restoredThisSession = true;
-        await PlusService.setActive();
+        await PlusService.setActive(yearly: yearly);
         onPlusPurchased?.call();
+        if (p.status == PurchaseStatus.restored) _notifyRestoreSuccess();
         await _log('plus_purchase_${p.status.name}');
         await _notify(productId: plusProductId, event: p.status.name);
       case PurchaseStatus.error:
@@ -164,12 +172,48 @@ class IAPService {
     return true;
   }
 
+  Future<bool> buyPlusYearly() async {
+    final available = await InAppPurchase.instance.isAvailable();
+    if (!available) return false;
+    final res = await InAppPurchase.instance.queryProductDetails({plusYearlyProductId});
+    if (res.productDetails.isEmpty) return false;
+    await _log('plus_yearly_purchase_initiated');
+    await _notify(productId: plusYearlyProductId, event: 'initiated');
+    await InAppPurchase.instance.buyNonConsumable(
+      purchaseParam: PurchaseParam(productDetails: res.productDetails.first),
+    );
+    return true;
+  }
+
+  bool _isRestoring = false;
+
+  // 앱 시작 시 조용히 호출 — UI 콜백 없이 갱신 트랜잭션만 처리
+  Future<void> silentRestore() async {
+    try {
+      await InAppPurchase.instance.restorePurchases();
+    } catch (_) {}
+  }
+
   Future<void> restore() async {
+    if (_isRestoring) return;
+    _isRestoring = true;
     _restoredThisSession = false;
-    await InAppPurchase.instance.restorePurchases();
-    Future.delayed(const Duration(seconds: 5), () {
-      if (!_restoredThisSession) onRestoreEmpty?.call();
+    _restoredSuccessNotified = false;
+    try {
+      await InAppPurchase.instance.restorePurchases();
+    } catch (_) {}
+    final cb = onRestoreEmpty;
+    Future.delayed(const Duration(seconds: 8), () {
+      _isRestoring = false;
+      if (!_restoredThisSession) cb?.call();
     });
+  }
+
+  void _notifyRestoreSuccess() {
+    if (_restoredSuccessNotified) return;
+    _restoredSuccessNotified = true;
+    _isRestoring = false;
+    onRestoreSuccess?.call();
   }
 
   Future<void> _log(String name, {Map<String, Object>? params}) async {

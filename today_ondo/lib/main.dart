@@ -46,6 +46,7 @@ void main() async {
     NotificationService.init(),
   ]);
   IAPService.instance.init();
+  IAPService.instance.silentRestore();
 
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(
@@ -76,6 +77,7 @@ class OndoApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           locale: locale,
           theme: AppTheme.themeDataFor(themeId),
+          themeMode: themeId == AppThemeId.dark ? ThemeMode.dark : ThemeMode.light,
           home: onboardingDone ? MainScaffold() : const OnboardingScreen(),
         ),
       ),

@@ -1,18 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import '../data/ad_service.dart';
 import '../data/app_locale.dart';
+import '../data/app_lock_service.dart';
 import '../data/backup_service.dart';
 import '../data/notification_service.dart';
 import '../data/emotion_data.dart';
-import 'package:in_app_purchase/in_app_purchase.dart';
-import '../data/iap_service.dart';
 import '../data/plus_service.dart';
+import '../data/record_repository.dart';
+import '../data/streak_service.dart';
 import '../data/theme_service.dart';
 import '../models/daily_record.dart';
 import '../theme/app_theme.dart';
-import 'export_preview_screen.dart';
-import 'insights_screen.dart';
 
 class MyScreen extends StatefulWidget {
   final VoidCallback onImported;
@@ -24,258 +22,10 @@ class MyScreen extends StatefulWidget {
 
 class _MyScreenState extends State<MyScreen> {
   bool _showStats = false;
-
-  @override
-  void initState() {
-    super.initState();
-    IAPService.instance.onRestoreEmpty = () {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(S.isEn ? 'No purchases to restore.' : '복원할 구매 내역이 없어요.'),
-        behavior: SnackBarBehavior.floating,
-      ));
-    };
-    IAPService.instance.onPlusPurchased = () {
-      if (mounted) setState(() {});
-    };
-  }
-
-  @override
-  void dispose() {
-    IAPService.instance.onRestoreEmpty = null;
-    IAPService.instance.onPlusPurchased = null;
-    super.dispose();
-  }
+  ({int current, int best})? _cachedStreak;
+  int _lastStreakBoxLen = -1;
 
   Box<DailyRecord> get _box => Hive.box<DailyRecord>('records');
-
-  Future<void> _showAdRemoveSheet(BuildContext context) async {
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: AppTheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(S.isEn ? 'No Ads' : '광고 없는 오늘의 온도',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Text(
-              S.isEn
-                  ? 'One purchase removes all ads forever.\nFocus on recording.'
-                  : '한 번 구매로 모든 광고가 사라져요.\n기록에 집중할 수 있는 조용한 화면을 경험해보세요.',
-              style: const TextStyle(fontSize: 14, color: Color(0xFF94A3B8), height: 1.6),
-            ),
-            const SizedBox(height: 24),
-            GestureDetector(
-              onTap: () async {
-                Navigator.pop(context);
-                final ok = await IAPService.instance.buy();
-                if (!ok && mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(S.cantBuy), behavior: SnackBarBehavior.floating),
-                  );
-                }
-              },
-              child: Container(
-                width: double.infinity,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: AppTheme.textPrimary,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Center(
-                  child: Text(S.buyBtn,
-                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: () async {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(S.isEn ? 'Checking purchase history...' : '구매 내역을 확인하는 중...'),
-                  duration: const Duration(seconds: 3),
-                  behavior: SnackBarBehavior.floating,
-                ));
-                await IAPService.instance.restore();
-              },
-              child: Center(
-                child: Text(S.restoreBtn,
-                    style: const TextStyle(fontSize: 14, color: Color(0xFF94A3B8), decoration: TextDecoration.underline)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showThemePurchaseSheet(BuildContext context) async {
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: AppTheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(S.premiumTheme,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Text(
-              S.isEn
-                  ? 'Unlock Lavender & Sage themes.\nChange the look of your app anytime.'
-                  : '라벤더, 세이지 테마를 잠금 해제해요.\n언제든 앱의 색감을 바꿀 수 있어요.',
-              style: const TextStyle(fontSize: 14, color: Color(0xFF94A3B8), height: 1.6),
-            ),
-            const SizedBox(height: 24),
-            GestureDetector(
-              onTap: () async {
-                Navigator.pop(context);
-                final ok = await IAPService.instance.buyThemes();
-                if (!ok && mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(S.cantBuy), behavior: SnackBarBehavior.floating),
-                  );
-                }
-              },
-              child: Container(
-                width: double.infinity,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: AppTheme.textPrimary,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Center(
-                  child: Text(S.buyBtn,
-                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: () async {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(S.isEn ? 'Checking purchase history...' : '구매 내역을 확인하는 중...'),
-                  duration: const Duration(seconds: 3),
-                  behavior: SnackBarBehavior.floating,
-                ));
-                await IAPService.instance.restore();
-              },
-              child: Center(
-                child: Text(S.restoreBtn,
-                    style: const TextStyle(fontSize: 14, color: Color(0xFF94A3B8), decoration: TextDecoration.underline)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showPlusPurchaseSheet(BuildContext context) async {
-    String priceLabel = '\$3.99';
-    try {
-      final res = await InAppPurchase.instance
-          .queryProductDetails({IAPService.plusProductId});
-      if (res.productDetails.isNotEmpty) {
-        priceLabel = res.productDetails.first.price;
-      }
-    } catch (_) {}
-    if (!mounted) return;
-
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: AppTheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(S.isEn ? 'Ondo Plus' : '오늘의 온도 플러스',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Text(
-              S.isEn
-                  ? '• Monthly record image export\n• AI emotion insights'
-                  : '• 월간 기록 이미지 내보내기\n• AI 감정 인사이트',
-              style: const TextStyle(fontSize: 14, color: Color(0xFF94A3B8), height: 1.7),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.background,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                S.isEn
-                    ? '$priceLabel/month · Renews automatically every month. Cancel anytime in App Store settings.'
-                    : '$priceLabel/월 · 매월 자동으로 결제됩니다. 언제든지 App Store 설정에서 취소할 수 있어요.',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8), height: 1.6),
-              ),
-            ),
-            const SizedBox(height: 24),
-            GestureDetector(
-              onTap: () async {
-                Navigator.pop(context);
-                final ok = await IAPService.instance.buyPlus();
-                if (!ok && mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(S.cantBuy), behavior: SnackBarBehavior.floating),
-                  );
-                }
-              },
-              child: Container(
-                width: double.infinity,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: AppTheme.textPrimary,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Center(
-                  child: Text(S.buyBtn,
-                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: () async {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(S.isEn ? 'Checking purchase history...' : '구매 내역을 확인하는 중...'),
-                  duration: const Duration(seconds: 3),
-                  behavior: SnackBarBehavior.floating,
-                ));
-                await IAPService.instance.restore();
-              },
-              child: Center(
-                child: Text(S.restoreBtn,
-                    style: const TextStyle(fontSize: 14, color: Color(0xFF94A3B8), decoration: TextDecoration.underline)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Future<void> _showSettingsSheet(BuildContext ctx) async {
     const themeColors = <AppThemeId, Color>{
@@ -287,10 +37,7 @@ class _MyScreenState extends State<MyScreen> {
     await showModalBottomSheet(
       context: ctx,
       isScrollControlled: true,
-      backgroundColor: AppTheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (_) => StatefulBuilder(
         builder: (_, setSheet) {
           String themeName(AppThemeId id) => switch (id) {
@@ -299,71 +46,67 @@ class _MyScreenState extends State<MyScreen> {
             AppThemeId.dark     => S.isEn ? 'Dark'     : '다크',
           };
 
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(S.settings, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 24),
-                Text(S.language, style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
-                const SizedBox(height: 10),
-                Row(children: [
-                  _SettingChip(
-                    label: '한국어',
-                    isSelected: !S.isEn,
-                    onTap: () async {
-                      await setLocale(const Locale('ko'));
-                      setSheet(() {});
-                    },
-                  ),
-                  const SizedBox(width: 10),
-                  _SettingChip(
-                    label: 'English',
-                    isSelected: S.isEn,
-                    onTap: () async {
-                      await setLocale(const Locale('en'));
-                      setSheet(() {});
-                    },
-                  ),
-                ]),
-                const SizedBox(height: 20),
-                Text(S.theme, style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
-                const SizedBox(height: 10),
-                Row(
-                  children: AppThemeId.values.asMap().entries.map((entry) {
-                    final id = entry.value;
-                    final isFirst = entry.key == 0;
-                    final isSelected = themeNotifier.value == id;
-                    final isLocked = id != AppThemeId.base && !isPremiumThemeUnlocked;
-                    return Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(left: isFirst ? 0 : 8),
-                        child: GestureDetector(
-                          onTap: () {
-                            if (isLocked) {
-                              Navigator.pop(ctx);
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (mounted) _showThemePurchaseSheet(context);
-                              });
-                              return;
-                            }
-                            setTheme(id);
-                            setSheet(() {});
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            decoration: BoxDecoration(
-                              color: isSelected ? AppTheme.textPrimary : AppTheme.surface,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isSelected ? AppTheme.textPrimary : AppTheme.divider,
+          return Container(
+            decoration: BoxDecoration(
+              color: AppTheme.surface,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(S.settings, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 24),
+                  Text(S.language, style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    _SettingChip(
+                      label: '한국어',
+                      isSelected: !S.isEn,
+                      onTap: () async {
+                        await setLocale(const Locale('ko'));
+                        setSheet(() {});
+                      },
+                    ),
+                    const SizedBox(width: 10),
+                    _SettingChip(
+                      label: 'English',
+                      isSelected: S.isEn,
+                      onTap: () async {
+                        await setLocale(const Locale('en'));
+                        setSheet(() {});
+                      },
+                    ),
+                  ]),
+                  const SizedBox(height: 20),
+                  Text(S.theme, style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: AppThemeId.values.asMap().entries.map((entry) {
+                      final id = entry.value;
+                      final isFirst = entry.key == 0;
+                      final isSelected = themeNotifier.value == id;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(left: isFirst ? 0 : 8),
+                          child: GestureDetector(
+                            onTap: () {
+                              setTheme(id);
+                              setSheet(() {});
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: isSelected ? AppTheme.textPrimary : AppTheme.surface,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: isSelected ? AppTheme.textPrimary : AppTheme.divider,
+                                ),
                               ),
-                            ),
-                            child: Column(
-                              children: [
-                                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              child: Column(
+                                children: [
                                   Container(
                                     width: 12,
                                     height: 12,
@@ -373,116 +116,163 @@ class _MyScreenState extends State<MyScreen> {
                                       border: Border.all(color: const Color(0xFFCCC8BE), width: 0.5),
                                     ),
                                   ),
-                                  if (isLocked)
-                                    const Padding(
-                                      padding: EdgeInsets.only(left: 4),
-                                      child: Icon(Icons.lock_outline, size: 11, color: Color(0xFF94A3B8)),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    themeName(id),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: isSelected ? AppTheme.background : AppTheme.textPrimary,
                                     ),
-                                ]),
-                                const SizedBox(height: 4),
-                                Text(
-                                  themeName(id),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: isSelected ? Colors.white : AppTheme.textPrimary,
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(S.notification,
+                      style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(S.notifReminder,
+                          style: TextStyle(fontSize: 15, color: AppTheme.textPrimary)),
+                      Switch.adaptive(
+                        value: NotificationService.isEnabled,
+                        activeColor: AppTheme.textPrimary,
+                        onChanged: (v) async {
+                          if (v) {
+                            final granted = await NotificationService.requestPermission();
+                            if (!granted) { setSheet(() {}); return; }
+                            await NotificationService.enable(
+                              NotificationService.savedHour,
+                              NotificationService.savedMinute,
+                            );
+                          } else {
+                            await NotificationService.disable();
+                          }
+                          setSheet(() {});
+                        },
                       ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 20),
-                Text(S.notification,
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(S.notifReminder,
-                        style: TextStyle(fontSize: 15, color: AppTheme.textPrimary)),
-                    Switch.adaptive(
-                      value: NotificationService.isEnabled,
-                      activeColor: AppTheme.textPrimary,
-                      onChanged: (v) async {
-                        if (v) {
-                          final granted = await NotificationService.requestPermission();
-                          if (!granted) { setSheet(() {}); return; }
-                          await NotificationService.enable(
-                            NotificationService.savedHour,
-                            NotificationService.savedMinute,
-                          );
-                        } else {
-                          await NotificationService.disable();
-                        }
+                    ],
+                  ),
+                  if (NotificationService.isEnabled) ...[
+                    const SizedBox(height: 4),
+                    GestureDetector(
+                      onTap: () async {
+                        final tod = await showTimePicker(
+                          context: context,
+                          initialTime: TimeOfDay(
+                            hour: NotificationService.savedHour,
+                            minute: NotificationService.savedMinute,
+                          ),
+                        );
+                        if (tod == null) return;
+                        await NotificationService.updateTime(tod.hour, tod.minute);
                         setSheet(() {});
                       },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(S.notifTime,
+                                style: TextStyle(fontSize: 15, color: AppTheme.textPrimary)),
+                            Row(
+                              children: [
+                                Text(
+                                  '${NotificationService.savedHour.toString().padLeft(2, '0')}:${NotificationService.savedMinute.toString().padLeft(2, '0')}',
+                                  style: const TextStyle(fontSize: 15, color: Color(0xFF94A3B8)),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(Icons.chevron_right, size: 16, color: Color(0xFF94A3B8)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
-                ),
-                if (NotificationService.isEnabled) ...[
-                  const SizedBox(height: 4),
-                  GestureDetector(
-                    onTap: () async {
-                      final tod = await showTimePicker(
-                        context: ctx,
-                        initialTime: TimeOfDay(
-                          hour: NotificationService.savedHour,
-                          minute: NotificationService.savedMinute,
+                  const SizedBox(height: 20),
+                  Text(S.appLock, style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(S.appLock, style: TextStyle(fontSize: 15, color: AppTheme.textPrimary)),
+                      Switch.adaptive(
+                        value: AppLockService.isEnabled,
+                        activeColor: AppTheme.textPrimary,
+                        onChanged: (v) async {
+                          if (v) {
+                            final ok = await AppLockService.authenticate(S.appLockEnableReason);
+                            if (!ok) { setSheet(() {}); return; }
+                          }
+                          await AppLockService.setEnabled(v);
+                          setSheet(() {});
+                        },
+                      ),
+                    ],
+                  ),
+                  if (AppLockService.isEnabled) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(S.useBiometric,
+                            style: TextStyle(fontSize: 14, color: AppTheme.textSecondary)),
+                        Switch.adaptive(
+                          value: AppLockService.isBiometricEnabled,
+                          activeColor: AppTheme.textPrimary,
+                          onChanged: (v) async {
+                            await AppLockService.setBiometricEnabled(v);
+                            setSheet(() {});
+                          },
                         ),
-                      );
-                      if (tod == null) return;
-                      await NotificationService.updateTime(tod.hour, tod.minute);
-                      setSheet(() {});
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      AppLockService.isBiometricEnabled
+                          ? (S.isEn
+                              ? 'Face ID or PIN required to open the app.'
+                              : 'Face ID/PIN 인증 후 앱이 열려요.')
+                          : (S.isEn
+                              ? 'App screen is hidden, but unlocks with a tap.'
+                              : '화면만 가려지고 버튼으로 바로 열려요.'),
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8), height: 1.5),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  Divider(color: AppTheme.divider),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) showLicensePage(
+                          context: context,
+                          applicationName: '오늘의 온도',
+                          applicationVersion: '1.0.0',
+                        );
+                      });
                     },
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(S.notifTime,
-                              style: TextStyle(fontSize: 15, color: AppTheme.textPrimary)),
-                          Row(
-                            children: [
-                              Text(
-                                '${NotificationService.savedHour.toString().padLeft(2, '0')}:${NotificationService.savedMinute.toString().padLeft(2, '0')}',
-                                style: const TextStyle(fontSize: 15, color: Color(0xFF94A3B8)),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(Icons.chevron_right, size: 16, color: Color(0xFF94A3B8)),
-                            ],
-                          ),
+                          Text(S.license, style: TextStyle(fontSize: 15, color: AppTheme.textPrimary)),
+                          const Icon(Icons.chevron_right, color: Color(0xFF94A3B8), size: 18),
                         ],
                       ),
                     ),
                   ),
                 ],
-                const SizedBox(height: 24),
-                Divider(color: AppTheme.divider),
-                GestureDetector(
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    showLicensePage(
-                      context: ctx,
-                      applicationName: '오늘의 온도',
-                      applicationVersion: '1.0.0',
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(S.license, style: TextStyle(fontSize: 15, color: AppTheme.textPrimary)),
-                        const Icon(Icons.chevron_right, color: Color(0xFF94A3B8), size: 18),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           );
         },
@@ -491,6 +281,20 @@ class _MyScreenState extends State<MyScreen> {
   }
 
   int get _totalCount => _box.length;
+
+  ({int current, int best}) get _streak {
+    final len = _box.length;
+    if (_cachedStreak != null && len == _lastStreakBoxLen) return _cachedStreak!;
+    _lastStreakBoxLen = len;
+    _cachedStreak = _computeStreak();
+    return _cachedStreak!;
+  }
+
+  ({int current, int best}) _computeStreak() {
+    if (_box.isEmpty) return (current: 0, best: 0);
+    final repo = RecordRepository();
+    return (current: repo.currentStreak, best: repo.bestStreak);
+  }
 
   Map<int, int> get _emotionCounts {
     final counts = <int, int>{};
@@ -504,6 +308,8 @@ class _MyScreenState extends State<MyScreen> {
   Widget build(BuildContext context) {
     final counts = _emotionCounts;
     final total = _totalCount;
+
+    final streak = _streak;
 
     return SafeArea(
       child: ListView(
@@ -522,6 +328,8 @@ class _MyScreenState extends State<MyScreen> {
           const SizedBox(height: 24),
           _StatCard(count: total),
           const SizedBox(height: 10),
+          _StreakCard(current: streak.current, best: streak.best),
+          const SizedBox(height: 10),
           Container(
             decoration: BoxDecoration(
               color: AppTheme.surface,
@@ -532,6 +340,7 @@ class _MyScreenState extends State<MyScreen> {
               children: [
                 GestureDetector(
                   onTap: () => setState(() => _showStats = !_showStats),
+                  behavior: HitTestBehavior.opaque,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                     child: Row(
@@ -559,50 +368,6 @@ class _MyScreenState extends State<MyScreen> {
                 ],
               ],
             ),
-          ),
-          const SizedBox(height: 20),
-          Text(S.premium, style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
-          const SizedBox(height: 10),
-          _Tile(
-            icon: AdService.isAdFree ? Icons.check_circle_outline : Icons.block_outlined,
-            title: S.removeAds,
-            subtitle: AdService.isAdFree ? S.adFreeActive : S.removeAdsDesc,
-            onTap: AdService.isAdFree ? null : () => _showAdRemoveSheet(context),
-          ),
-          const SizedBox(height: 10),
-          _Tile(
-            icon: isPremiumThemeUnlocked ? Icons.palette : Icons.palette_outlined,
-            title: S.premiumTheme,
-            subtitle: isPremiumThemeUnlocked ? S.premiumThemeActive : S.premiumThemeDesc,
-            onTap: isPremiumThemeUnlocked ? null : () => _showThemePurchaseSheet(context),
-          ),
-          const SizedBox(height: 10),
-          _Tile(
-            icon: PlusService.isActive ? Icons.image_outlined : Icons.image_outlined,
-            title: S.exportImage,
-            subtitle: PlusService.isActive ? S.exportImageActive : S.exportImageDesc,
-            onTap: PlusService.isActive
-                ? () {
-                    final now = DateTime.now();
-                    Navigator.push(context, MaterialPageRoute(
-                      builder: (_) => ExportPreviewScreen(year: now.year, month: now.month),
-                    ));
-                  }
-                : () => _showPlusPurchaseSheet(context),
-          ),
-          const SizedBox(height: 10),
-          _Tile(
-            icon: PlusService.isActive ? Icons.auto_awesome : Icons.auto_awesome_outlined,
-            title: S.aiInsights,
-            subtitle: PlusService.isActive ? S.aiInsightsActive : S.aiInsightsDesc,
-            onTap: PlusService.isActive
-                ? () {
-                    final now = DateTime.now();
-                    Navigator.push(context, MaterialPageRoute(
-                      builder: (_) => InsightsScreen(year: now.year, month: now.month),
-                    ));
-                  }
-                : () => _showPlusPurchaseSheet(context),
           ),
           const SizedBox(height: 20),
           Text(S.dataManage, style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
@@ -678,6 +443,116 @@ class _StatCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _StreakCard extends StatelessWidget {
+  final int current;
+  final int best;
+  const _StreakCard({required this.current, required this.best});
+
+  @override
+  Widget build(BuildContext context) {
+    final isPlus = PlusService.isActive;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: isPlus
+          ? Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(S.streakCurrent, style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                        const SizedBox(height: 2),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text('$current',
+                                style: TextStyle(fontSize: 36, fontWeight: FontWeight.w600, color: AppTheme.textPrimary, height: 1.0)),
+                            const SizedBox(width: 4),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 5),
+                              child: Text(S.streakDays, style: TextStyle(fontSize: 15, color: AppTheme.textPrimary)),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 14),
+                    Row(
+                      children: StreakMilestoneService.milestones.map((m) {
+                          final unlocked = best >= m;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: Opacity(
+                              opacity: unlocked ? 1.0 : 0.25,
+                              child: Column(
+                                children: [
+                                  Text(StreakMilestoneService.emoji(m), style: const TextStyle(fontSize: 18)),
+                                  const SizedBox(height: 2),
+                                  Text('${m}${S.streakDays}',
+                                      style: TextStyle(fontSize: 10, color: AppTheme.textSecondary)),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                const SizedBox(width: 24),
+                Container(width: 1, height: 48, color: AppTheme.divider),
+                const SizedBox(width: 24),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(S.streakBest, style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                    const SizedBox(height: 2),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('$best',
+                            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600, color: AppTheme.textPrimary, height: 1.0)),
+                        const SizedBox(width: 3),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(S.streakDays, style: TextStyle(fontSize: 13, color: AppTheme.textPrimary)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                const Text('🔥', style: TextStyle(fontSize: 28)),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(S.streak, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                      const SizedBox(height: 2),
+                      Text(S.streakLocked, style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.lock_outline, size: 16, color: Color(0xFF94A3B8)),
+              ],
+            ),
     );
   }
 }
@@ -802,7 +677,7 @@ class _SettingChip extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: TextStyle(fontSize: 13, color: isSelected ? Colors.white : AppTheme.textPrimary),
+          style: TextStyle(fontSize: 13, color: isSelected ? AppTheme.background : AppTheme.textPrimary),
         ),
       ),
     );

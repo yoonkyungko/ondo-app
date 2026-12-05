@@ -45,6 +45,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
     IAPService.instance.onPlusPurchased = () {
       if (mounted) setState(() {});
     };
+    IAPService.instance.onThemePurchased = () {
+      if (mounted) setState(() {});
+    };
   }
 
   Future<void> _loadPrices() async {
@@ -77,6 +80,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
     IAPService.instance.onRestoreEmpty = null;
     IAPService.instance.onRestoreSuccess = null;
     IAPService.instance.onPlusPurchased = null;
+    IAPService.instance.onThemePurchased = null;
     super.dispose();
   }
 
@@ -279,7 +283,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
               Row(children: [
                 _FeatureTile(
                   icon: Icons.photo_library_outlined,
-                  label: S.isEn ? 'Up to 3 Photos' : '사진 최대 3장',
+                  label: S.isEn ? 'Up to 4 Photos' : '사진 최대 4장',
                   subtitle: S.isEn ? 'per entry' : '기록당',
                 ),
                 const SizedBox(width: 8),

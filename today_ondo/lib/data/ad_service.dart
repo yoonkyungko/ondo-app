@@ -5,9 +5,9 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 class AdService {
-  static const _bannerUnitId = 'ca-app-pub-3498282172304822/4223312778';
-  // ponytail: static final (not const) — kDebugMode is const bool but
-  // ternary const inference varies by toolchain; final is safer here
+  static final _bannerUnitId = kDebugMode
+      ? 'ca-app-pub-3938477761986532/6300978111'
+      : 'ca-app-pub-3498282172304822/4223312778';
   static final _interstitialUnitId = kDebugMode
       ? 'ca-app-pub-3938477761986532/1033173712'
       : 'ca-app-pub-3498282172304822/4058469275';
